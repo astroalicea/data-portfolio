@@ -3,7 +3,7 @@
 import { useRouter } from 'next/navigation';
 import { useEffect, useState } from 'react';
 import { STORAGE_KEYS, updateProfile } from '@/lib/storage';
-import { useStoredJSON } from '@/lib/use-stored';
+import { useIsClient, useStoredJSON } from '@/lib/use-stored';
 
 const STEPS = [
   {
@@ -38,15 +38,16 @@ const STEPS = [
 
 export default function ExtendedOnboardingPage() {
   const router = useRouter();
+  const isClient = useIsClient();
   const profile = useStoredJSON(STORAGE_KEYS.profile, null);
   const [step, setStep] = useState(0);
   const [answers, setAnswers] = useState({});
 
   useEffect(() => {
-    if (profile === null) {
+    if (isClient && profile === null) {
       router.replace('/onboarding');
     }
-  }, [profile, router]);
+  }, [isClient, profile, router]);
 
   function handleAnswer(option) {
     const current = STEPS[step];

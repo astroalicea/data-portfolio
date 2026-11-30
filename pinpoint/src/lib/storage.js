@@ -11,13 +11,31 @@
 // reads raw strings via `readRaw` and subscribes to `pinpoint:storage`
 // events so any write here re-renders the components that care.
 
+import { clearLocalPhotos } from './photos';
 import { getSupabase } from './supabase';
 
 export const STORAGE_KEYS = {
   profile: 'pinpoint:profile',
   checkIns: 'pinpoint:check_ins',
   focusHistory: 'pinpoint:focus_history',
+  lockIn: 'pinpoint:lock_in',
+  journal: 'pinpoint:journal',
 };
+
+// Only these columns exist in Supabase. Local entries may carry extra
+// fields (e.g. focus `reason`), which must never reach an insert or the
+// whole row is rejected.
+const CHECK_IN_COLUMNS = ['id', 'got_tapped', 'position_lost', 'attempted_focus', 'overall_feeling', 'created_at'];
+const FOCUS_HISTORY_COLUMNS = ['id', 'focus_text', 'focus_area', 'belt_level', 'delivered_at'];
+const JOURNAL_COLUMNS = ['id', 'check_in_id', 'note', 'photo_path', 'created_at'];
+
+function pick(obj, keys) {
+  const out = {};
+  keys.forEach((k) => {
+    if (obj[k] !== undefined) out[k] = obj[k];
+  });
+  return out;
+}
 
 const STORAGE_EVENT = 'pinpoint:storage';
 
@@ -77,7 +95,7 @@ async function pushCheckIn(entry) {
   const sb = getSupabase();
   const userId = await getUserId();
   if (!sb || !userId) return;
-  const { error } = await sb.from('check_ins').insert({ ...entry, user_id: userId });
+  const { error } = await sb.from('check_ins').insert({ ...pick(entry, CHECK_IN_COLUMNS), user_id: userId });
   if (error) console.error('[supabase] check_in insert failed', error);
 }
 
@@ -85,7 +103,7 @@ async function pushFocusHistory(entry) {
   const sb = getSupabase();
   const userId = await getUserId();
   if (!sb || !userId) return;
-  const { error } = await sb.from('focus_history').insert({ ...entry, user_id: userId });
+  const { error } = await sb.from('focus_history').insert({ ...pick(entry, FOCUS_HISTORY_COLUMNS), user_id: userId });
   if (error) console.error('[supabase] focus_history insert failed', error);
 }
 
@@ -97,6 +115,7 @@ async function clearRemote() {
     sb.from('check_ins').delete().eq('user_id', userId),
     sb.from('focus_history').delete().eq('user_id', userId),
     sb.from('profiles').delete().eq('id', userId),
+    sb.from('journal_entries').delete().eq('user_id', userId),
   ]);
 }
 
@@ -136,7 +155,7 @@ export async function syncFromSupabase() {
   if (newCheckIns.length) {
     await sb
       .from('check_ins')
-      .insert(newCheckIns.map((c) => ({ ...c, user_id: userId })));
+      .insert(newCheckIns.map((c) => ({ ...pick(c, CHECK_IN_COLUMNS), user_id: userId })));
   }
 
   // Push local-only focus history
@@ -145,7 +164,7 @@ export async function syncFromSupabase() {
   if (newHistory.length) {
     await sb
       .from('focus_history')
-      .insert(newHistory.map((h) => ({ ...h, user_id: userId })));
+      .insert(newHistory.map((h) => ({ ...pick(h, FOCUS_HISTORY_COLUMNS), user_id: userId })));
   }
 
   // Push profile if remote has none. We don't overwrite a remote profile
@@ -157,7 +176,32 @@ export async function syncFromSupabase() {
 
   const mergedProfile = remoteProfile || localProfile;
   const mergedCheckIns = [...newCheckIns, ...remoteCheckIns];
-  const mergedHistory = [...newHistory, ...remoteHistory];
+  // Remote rows lack local-only fields (reason, skill_id); carry them over.
+  const localHistoryById = new Map(localHistory.map((h) => [h.id, h]));
+  const mergedHistory = [
+    ...newHistory,
+    ...remoteHistory.map((h) => ({ ...localHistoryById.get(h.id), ...h })),
+  ];
+
+  // Journal lives in its own table so a project that hasn't run the
+  // journal migration yet still syncs everything else.
+  const journalRes = await sb
+    .from('journal_entries')
+    .select('*')
+    .eq('user_id', userId)
+    .order('created_at', { ascending: false });
+  if (!journalRes.error) {
+    const remoteJournal = journalRes.data || [];
+    const localJournal = readJSON(STORAGE_KEYS.journal, []);
+    const remoteJournalIds = new Set(remoteJournal.map((j) => j.id));
+    const newJournal = localJournal.filter((j) => !remoteJournalIds.has(j.id));
+    if (newJournal.length) {
+      await sb
+        .from('journal_entries')
+        .insert(newJournal.map((j) => ({ ...pick(j, JOURNAL_COLUMNS), user_id: userId })));
+    }
+    writeJSON(STORAGE_KEYS.journal, [...newJournal, ...remoteJournal]);
+  }
 
   writeJSON(STORAGE_KEYS.profile, mergedProfile);
   writeJSON(STORAGE_KEYS.checkIns, mergedCheckIns);
@@ -170,6 +214,7 @@ export async function syncFromSupabase() {
 export function clearLocal() {
   if (!isBrowser()) return;
   Object.values(STORAGE_KEYS).forEach((k) => window.localStorage.removeItem(k));
+  clearLocalPhotos();
   window.dispatchEvent(new Event(STORAGE_EVENT));
 }
 
@@ -228,11 +273,55 @@ export function recordFocusDelivered(focus) {
     focus_text: focus.focus_text,
     focus_area: focus.area,
     belt_level: focus.belt_level,
+    skill_id: focus.skill_id ?? null,
+    reason: focus.reason ?? null,
     delivered_at: new Date().toISOString(),
   };
   writeJSON(STORAGE_KEYS.focusHistory, [entry, ...history]);
   pushFocusHistory(entry);
   return entry;
+}
+
+// ─────────────────────────────────────────────────────────────
+// Lock-in: the pre-class commitment. Local only — it's a per-device
+// moment, not data the engine needs yet.
+// ─────────────────────────────────────────────────────────────
+
+export function lockInFocus(dayKey) {
+  const entry = { day: dayKey, locked_at: new Date().toISOString() };
+  writeJSON(STORAGE_KEYS.lockIn, entry);
+  return entry;
+}
+
+// ─────────────────────────────────────────────────────────────
+// Journal: optional note + photo after the 4-tap check-in.
+// ─────────────────────────────────────────────────────────────
+
+export function getJournal() {
+  return readJSON(STORAGE_KEYS.journal, []);
+}
+
+export function addJournalEntry({ checkInId, note, photoPath }) {
+  const entry = {
+    id: crypto.randomUUID(),
+    check_in_id: checkInId ?? null,
+    note: note || null,
+    photo_path: photoPath || null,
+    created_at: new Date().toISOString(),
+  };
+  writeJSON(STORAGE_KEYS.journal, [entry, ...getJournal()]);
+  pushJournal(entry);
+  return entry;
+}
+
+async function pushJournal(entry) {
+  const sb = getSupabase();
+  const userId = await getUserId();
+  if (!sb || !userId) return;
+  const { error } = await sb
+    .from('journal_entries')
+    .insert({ ...pick(entry, JOURNAL_COLUMNS), user_id: userId });
+  if (error) console.error('[supabase] journal insert failed', error);
 }
 
 export function resetAll() {

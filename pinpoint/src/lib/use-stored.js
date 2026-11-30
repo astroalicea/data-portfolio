@@ -34,3 +34,17 @@ export function useStoredJSON(key, fallback) {
     }
   }, [raw, fallback]);
 }
+
+const subscribeNever = () => () => {};
+
+/**
+ * False during SSR and the hydration render, true afterwards.
+ *
+ * During hydration `useStoredJSON` returns its fallback (the server
+ * snapshot) and effects from that render still fire. Redirects like
+ * "no profile → onboarding" must wait for this to be true, or every
+ * full page load bounces to onboarding before localStorage is read.
+ */
+export function useIsClient() {
+  return useSyncExternalStore(subscribeNever, () => true, () => false);
+}
