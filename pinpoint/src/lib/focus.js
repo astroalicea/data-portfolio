@@ -1,4 +1,4 @@
-import { focusLibrary, POSITION_TO_AREA } from './focus-library';
+import { focusLibrary, POSITION_TO_AREA } from './focus-library.js';
 
 const COLD_START_AREAS = {
   white: {
@@ -27,13 +27,17 @@ function pickOne(list, seed = Date.now()) {
   return list[index];
 }
 
-function filterByLevelAndArea(beltLevel, area, difficulty) {
-  return focusLibrary.filter((f) => {
+// The one place recent focuses get excluded. If that would leave nothing,
+// repeating beats returning no focus.
+function filterByLevelAndArea(beltLevel, area, difficulty, exclude = new Set()) {
+  const matches = focusLibrary.filter((f) => {
     if (f.belt_level !== beltLevel) return false;
     if (area && f.area !== area) return false;
     if (difficulty && f.difficulty !== difficulty) return false;
     return true;
   });
+  const fresh = matches.filter((f) => !exclude.has(f.focus_text));
+  return fresh.length ? fresh : matches;
 }
 
 function identifyProblemArea(recentCheckIns) {
@@ -67,29 +71,29 @@ function dominantFeeling(recentCheckIns) {
   return top[0];
 }
 
-function getColdStartFocus(beltLevel, monthsTraining, seed) {
+function getColdStartFocus(beltLevel, monthsTraining, seed, exclude) {
   const buckets = COLD_START_AREAS[beltLevel] || COLD_START_AREAS.white;
   const pool = monthsTraining < 6 ? buckets.early : [...buckets.early, ...buckets.later];
   const area = pickOne(pool, seed);
-  const candidates = filterByLevelAndArea(beltLevel, area, 'beginner');
+  const candidates = filterByLevelAndArea(beltLevel, area, 'beginner', exclude);
   if (candidates.length) return pickOne(candidates, seed);
-  return pickOne(filterByLevelAndArea(beltLevel, area), seed);
+  return pickOne(filterByLevelAndArea(beltLevel, area, null, exclude), seed);
 }
 
-function getSimplerFocus(beltLevel, area, seed) {
-  const candidates = filterByLevelAndArea(beltLevel, area, 'beginner');
+function getSimplerFocus(beltLevel, area, seed, exclude) {
+  const candidates = filterByLevelAndArea(beltLevel, area, 'beginner', exclude);
   if (candidates.length) return pickOne(candidates, seed);
-  return pickOne(filterByLevelAndArea(beltLevel, area), seed);
+  return pickOne(filterByLevelAndArea(beltLevel, area, null, exclude), seed);
 }
 
-function getTargetedFocus(beltLevel, area, difficulty, seed) {
-  const matches = filterByLevelAndArea(beltLevel, area, difficulty);
+function getTargetedFocus(beltLevel, area, difficulty, seed, exclude) {
+  const matches = filterByLevelAndArea(beltLevel, area, difficulty, exclude);
   if (matches.length) return pickOne(matches, seed);
   // Fall back to any difficulty in this area at this belt level.
-  const anyDifficulty = filterByLevelAndArea(beltLevel, area);
+  const anyDifficulty = filterByLevelAndArea(beltLevel, area, null, exclude);
   if (anyDifficulty.length) return pickOne(anyDifficulty, seed);
   // Last resort: cold start.
-  return getColdStartFocus(beltLevel, 12, seed);
+  return getColdStartFocus(beltLevel, 12, seed, exclude);
 }
 
 /**
@@ -97,12 +101,14 @@ function getTargetedFocus(beltLevel, area, difficulty, seed) {
  * profile: { belt_level, months_training, ... }
  * recentCheckIns: most recent first; we look at the last 10.
  * seed: numeric, so the same day returns the same focus.
+ * recentFocusTexts: focus_text of recently delivered focuses, to avoid repeats.
  */
-export function getFocusForUser(profile, recentCheckIns = [], seed = Date.now()) {
+export function getFocusForUser(profile, recentCheckIns = [], seed = Date.now(), recentFocusTexts = []) {
   const window = recentCheckIns.slice(0, 10);
+  const exclude = new Set(recentFocusTexts);
 
   if (!window.length) {
-    return getColdStartFocus(profile.belt_level, profile.months_training, seed);
+    return getColdStartFocus(profile.belt_level, profile.months_training, seed, exclude);
   }
 
   const problemArea = identifyProblemArea(window);
@@ -114,12 +120,13 @@ export function getFocusForUser(profile, recentCheckIns = [], seed = Date.now())
       profile.belt_level,
       problemArea || COLD_START_AREAS[profile.belt_level]?.early[0],
       seed,
+      exclude,
     );
   }
 
   const difficultyBias = FEELING_TO_DIFFICULTY_BIAS[feeling];
   const area = problemArea || pickOne(COLD_START_AREAS[profile.belt_level]?.early || [], seed);
-  return getTargetedFocus(profile.belt_level, area, difficultyBias, seed);
+  return getTargetedFocus(profile.belt_level, area, difficultyBias, seed, exclude);
 }
 
 export const _internal = {

@@ -47,6 +47,12 @@ const QUESTIONS = [
 export default function CheckInForm({ onComplete }) {
   const [answers, setAnswers] = useState({});
   const [step, setStep] = useState(0);
+  const [trail, setTrail] = useState([]); // steps visited, for Back
+
+  function handleBack() {
+    setStep(trail[trail.length - 1]);
+    setTrail(trail.slice(0, -1));
+  }
 
   function handleAnswer(option) {
     const question = QUESTIONS[step];
@@ -65,6 +71,7 @@ export default function CheckInForm({ onComplete }) {
     }
 
     setAnswers(nextAnswers);
+    setTrail([...trail, step]);
     setStep(next);
   }
 
@@ -97,9 +104,19 @@ export default function CheckInForm({ onComplete }) {
         ))}
       </div>
 
-      <p className="mt-auto text-center text-xs text-zinc-500 dark:text-zinc-400">
-        Step {step + 1} of {QUESTIONS.length}
-      </p>
+      <div className="mt-auto flex items-center justify-between text-xs text-zinc-500 dark:text-zinc-400">
+        <button
+          type="button"
+          onClick={handleBack}
+          disabled={!trail.length}
+          className="py-2 pr-4 disabled:invisible"
+        >
+          ← Back
+        </button>
+        <span>
+          Step {step + 1} of {QUESTIONS.length}
+        </span>
+      </div>
     </div>
   );
 }

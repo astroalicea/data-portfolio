@@ -12,27 +12,47 @@ export function todayKey() {
   return `${d.getFullYear()}-${d.getMonth() + 1}-${d.getDate()}`;
 }
 
-// Streak = count of consecutive distinct local days with at least one check-in,
-// counting back from today (or yesterday if no check-in today yet).
-export function computeStreak(checkIns) {
-  if (!checkIns?.length) return 0;
-  const days = new Set(
-    checkIns.map((c) => {
-      const d = startOfLocalDay(c.created_at);
-      return d.getTime();
-    }),
-  );
+// Local Monday 00:00 of the week containing `date`.
+export function startOfWeek(date) {
+  const d = startOfLocalDay(date);
+  d.setDate(d.getDate() - ((d.getDay() + 6) % 7));
+  return d;
+}
 
-  const today = startOfLocalDay(new Date()).getTime();
-  const oneDay = 24 * 60 * 60 * 1000;
+/**
+ * Week streak: consecutive Mon-start weeks with >= weeklyGoal check-ins,
+ * counting back from this week (or last week if this one isn't met yet).
+ * One freeze per calendar month bridges a single missed week, derived from
+ * history only (month = month of the missed week's Monday).
+ */
+export function computeWeekStreak(checkIns, weeklyGoal = 2, now = new Date()) {
+  const goal = weeklyGoal || 2;
+  const counts = {};
+  (checkIns || []).forEach((c) => {
+    const k = startOfWeek(c.created_at).getTime();
+    counts[k] = (counts[k] || 0) + 1;
+  });
+  const met = (d) => (counts[d.getTime()] || 0) >= goal;
 
-  let cursor = days.has(today) ? today : today - oneDay;
-  let streak = 0;
-  while (days.has(cursor)) {
-    streak += 1;
-    cursor -= oneDay;
+  const cursor = startOfWeek(now);
+  const thisWeek = counts[cursor.getTime()] || 0;
+  if (thisWeek < goal) cursor.setDate(cursor.getDate() - 7);
+
+  const frozenMonths = new Set();
+  let weeks = 0;
+  for (;;) {
+    if (met(cursor)) {
+      weeks += 1;
+    } else {
+      const month = `${cursor.getFullYear()}-${cursor.getMonth()}`;
+      const prev = new Date(cursor);
+      prev.setDate(prev.getDate() - 7);
+      if (frozenMonths.has(month) || !met(prev)) break;
+      frozenMonths.add(month);
+    }
+    cursor.setDate(cursor.getDate() - 7); // setDate, not ms math, so DST weeks stay aligned
   }
-  return streak;
+  return { weeks, freezeUsed: frozenMonths.size > 0, thisWeek };
 }
 
 export function daysSince(iso) {

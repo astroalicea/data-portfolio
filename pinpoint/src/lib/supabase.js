@@ -1,24 +1,28 @@
-// Supabase client — placeholder for Phase 2.
-//
-// The MVP runs entirely on localStorage (see ./storage.js). When you're
-// ready to wire up auth + a real DB, drop your keys in .env.local:
-//
-//   NEXT_PUBLIC_SUPABASE_URL=...
-//   NEXT_PUBLIC_SUPABASE_ANON_KEY=...
-//
-// Then `npm install @supabase/supabase-js` and replace the body of
-// `getSupabase()` with `createClient(url, anonKey)`.
+// Browser Supabase client. Returns null until NEXT_PUBLIC_SUPABASE_URL and
+// NEXT_PUBLIC_SUPABASE_ANON_KEY are set, so the app runs on localStorage alone.
+import { createClient } from '@supabase/supabase-js';
 
-export function getSupabase() {
-  const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
-  const key = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
-  if (!url || !key) return null;
-  // Intentionally not creating a client yet — Phase 1 ships on localStorage.
-  return null;
-}
+let client;
 
 export function isSupabaseConfigured() {
   return Boolean(
     process.env.NEXT_PUBLIC_SUPABASE_URL && process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY,
   );
+}
+
+export function getSupabase() {
+  if (!isSupabaseConfigured() || typeof window === 'undefined') return null;
+  client ??= createClient(
+    process.env.NEXT_PUBLIC_SUPABASE_URL,
+    process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY,
+  );
+  return client;
+}
+
+// Signed-in user's session, or null (also null when Supabase isn't configured).
+export async function getSession() {
+  const supabase = getSupabase();
+  if (!supabase) return null;
+  const { data } = await supabase.auth.getSession();
+  return data.session;
 }

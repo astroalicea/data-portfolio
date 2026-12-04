@@ -77,13 +77,15 @@ def dominant_feeling(recent_checkins: Iterable[CheckIn]) -> Optional[str]:
     return Counter(feelings).most_common(1)[0][0]
 
 
-def _filter_library(focus_library, belt_level, area=None, difficulty=None):
+def _filter_library(focus_library, belt_level, area=None, difficulty=None, exclude=frozenset()):
+    """The one place recent focuses get excluded; repeats beat returning nothing."""
     matches = [f for f in focus_library if f["belt_level"] == belt_level]
     if area:
         matches = [f for f in matches if f["area"] == area]
     if difficulty:
         matches = [f for f in matches if f["difficulty"] == difficulty]
-    return matches
+    fresh = [f for f in matches if f["focus_text"] not in exclude]
+    return fresh or matches
 
 
 def _pick_one(items, seed):
@@ -92,30 +94,30 @@ def _pick_one(items, seed):
     return items[abs(int(seed)) % len(items)]
 
 
-def get_cold_start_focus(belt_level, months_training, focus_library, seed=0):
+def get_cold_start_focus(belt_level, months_training, focus_library, seed=0, exclude=frozenset()):
     buckets = COLD_START_AREAS.get(belt_level, COLD_START_AREAS["white"])
     pool = buckets["early"] if months_training < 6 else buckets["early"] + buckets["later"]
     area = _pick_one(pool, seed)
-    beginner_match = _filter_library(focus_library, belt_level, area, "beginner")
-    return _pick_one(beginner_match or _filter_library(focus_library, belt_level, area), seed)
+    beginner_match = _filter_library(focus_library, belt_level, area, "beginner", exclude)
+    return _pick_one(beginner_match or _filter_library(focus_library, belt_level, area, None, exclude), seed)
 
 
-def get_simpler_focus(belt_level, area, focus_library, seed=0):
-    beginner = _filter_library(focus_library, belt_level, area, "beginner")
-    return _pick_one(beginner or _filter_library(focus_library, belt_level, area), seed)
+def get_simpler_focus(belt_level, area, focus_library, seed=0, exclude=frozenset()):
+    beginner = _filter_library(focus_library, belt_level, area, "beginner", exclude)
+    return _pick_one(beginner or _filter_library(focus_library, belt_level, area, None, exclude), seed)
 
 
-def get_targeted_focus(belt_level, area, difficulty, focus_library, seed=0):
-    matches = _filter_library(focus_library, belt_level, area, difficulty)
+def get_targeted_focus(belt_level, area, difficulty, focus_library, seed=0, exclude=frozenset()):
+    matches = _filter_library(focus_library, belt_level, area, difficulty, exclude)
     if matches:
         return _pick_one(matches, seed)
-    any_difficulty = _filter_library(focus_library, belt_level, area)
+    any_difficulty = _filter_library(focus_library, belt_level, area, None, exclude)
     if any_difficulty:
         return _pick_one(any_difficulty, seed)
-    return get_cold_start_focus(belt_level, 12, focus_library, seed)
+    return get_cold_start_focus(belt_level, 12, focus_library, seed, exclude)
 
 
-def get_focus_for_user(user: User, recent_checkins: list[CheckIn], focus_library, seed=0):
+def get_focus_for_user(user: User, recent_checkins: list[CheckIn], focus_library, seed=0, recent_focus_texts=()):
     """Pick the next focus for a user.
 
     Cold-start uses belt level. Once history exists, the focus targets the
@@ -123,8 +125,9 @@ def get_focus_for_user(user: User, recent_checkins: list[CheckIn], focus_library
     keeps forgetting to attempt the focus.
     """
     window = recent_checkins[:10]
+    exclude = frozenset(recent_focus_texts)
     if not window:
-        return get_cold_start_focus(user.belt_level, user.months_training, focus_library, seed)
+        return get_cold_start_focus(user.belt_level, user.months_training, focus_library, seed, exclude)
 
     problem_area = identify_problem_area(window)
     attempt_rate = calculate_attempt_rate(window)
@@ -132,10 +135,10 @@ def get_focus_for_user(user: User, recent_checkins: list[CheckIn], focus_library
 
     if attempt_rate < 0.5:
         area = problem_area or COLD_START_AREAS.get(user.belt_level, {}).get("early", [None])[0]
-        return get_simpler_focus(user.belt_level, area, focus_library, seed)
+        return get_simpler_focus(user.belt_level, area, focus_library, seed, exclude)
 
     difficulty_bias = FEELING_TO_DIFFICULTY_BIAS.get(feeling)
     area = problem_area or _pick_one(
         COLD_START_AREAS.get(user.belt_level, {}).get("early", []), seed
     )
-    return get_targeted_focus(user.belt_level, area, difficulty_bias, focus_library, seed)
+    return get_targeted_focus(user.belt_level, area, difficulty_bias, focus_library, seed, exclude)

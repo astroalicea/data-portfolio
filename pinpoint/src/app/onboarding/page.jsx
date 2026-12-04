@@ -2,7 +2,7 @@
 
 import { useRouter } from 'next/navigation';
 import { useState } from 'react';
-import { saveProfile } from '@/lib/storage';
+import { getProfile, saveProfile } from '@/lib/storage';
 
 const STEPS = [
   {
@@ -34,6 +34,11 @@ const STEPS = [
     ],
   },
   {
+    key: 'weekly_goal',
+    prompt: 'How many classes a week is your goal?',
+    options: [1, 2, 3, 4, 5].map((n) => ({ value: n, label: `${n} class${n === 1 ? '' : 'es'}` })),
+  },
+  {
     key: 'primary_goal',
     prompt: "What's your main goal right now?",
     options: [
@@ -53,7 +58,7 @@ export default function OnboardingPage() {
     const current = STEPS[step];
     const next = { ...answers, [current.key]: option.value };
     if (step + 1 >= STEPS.length) {
-      saveProfile({ ...next, created_at: new Date().toISOString() });
+      saveProfile({ ...next, created_at: getProfile()?.created_at || new Date().toISOString() });
       router.replace('/');
       return;
     }
@@ -71,7 +76,10 @@ export default function OnboardingPage() {
           Welcome to PinPoint
         </h1>
         <p className="text-sm text-zinc-500 dark:text-zinc-400">
-          Four questions so we can give you the right focus.
+          Five quick questions so we can give you the right focus.
+        </p>
+        <p className="text-sm font-medium text-zinc-900 dark:text-zinc-50">
+          4 taps after class. Under 10 seconds.
         </p>
       </header>
 

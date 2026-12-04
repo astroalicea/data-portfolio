@@ -11,15 +11,20 @@ const geistMono = Geist_Mono({
   subsets: ['latin'],
 });
 
+const description = 'One focus before every BJJ class. 4 taps after. Stop freezing when rolling starts.';
+
 export const metadata = {
+  metadataBase: new URL(process.env.NEXT_PUBLIC_SITE_URL || 'http://localhost:3000'),
   title: 'PinPoint',
-  description: 'One focus. Every session. Stop freezing under pressure.',
+  description,
+  openGraph: { title: 'PinPoint: one focus. Every roll.', description, siteName: 'PinPoint', type: 'website' },
+  twitter: { card: 'summary_large_image', title: 'PinPoint: one focus. Every roll.', description },
+  appleWebApp: { capable: true, title: 'PinPoint', statusBarStyle: 'black' },
 };
 
 export const viewport = {
   width: 'device-width',
   initialScale: 1,
-  maximumScale: 1,
   themeColor: '#0a0a0a',
 };
 

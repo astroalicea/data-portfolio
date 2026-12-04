@@ -75,14 +75,28 @@ Full logic lives in `src/lib/focus.js` (and `focus.py`).
 
 ---
 
-## Next steps (Phase 2)
+## Accounts and payments (optional)
 
-1. Add `@supabase/supabase-js`, drop keys into `.env.local`, implement `src/lib/supabase.js`.
-2. Replace the localStorage calls in `storage.js` with Supabase queries (same interface).
-3. Build a `/progress` route surfacing the weekly insight + most common tap position.
-4. Add Stripe for the Pro tier.
+Both switch on from `.env.local` (see `.env.example`). Without keys the app runs on localStorage and everyone gets Pro.
 
-See `docs/roadmap.md` for the full plan.
+**Supabase (magic-link login + cloud backup)**
+1. Create a project at supabase.com.
+2. SQL editor → paste and run `supabase/schema.sql`.
+3. Authentication → URL Configuration: set Site URL to your deployed URL and add `<site>/login` (and `http://localhost:3000/login`) to Redirect URLs.
+4. Copy the URL, anon key and service role key into `.env.local`.
+
+Local data is never deleted: on sign-in `/login` merges this phone's sessions with the cloud both ways, and every new check-in is also pushed up.
+
+**Stripe (PinPoint Pro)**
+1. Create a product "PinPoint Pro" with two recurring prices: $7.99/month and $59.99/year. Put their `price_...` ids in `STRIPE_PRICE_MONTHLY` / `STRIPE_PRICE_ANNUAL`. The annual plan gets a 14-day trial.
+2. Settings → Billing → Customer portal: turn on cancel and **pause** subscriptions.
+3. Developers → Webhooks: endpoint `<site>/api/webhooks/stripe`, events `customer.subscription.*`. Put the signing secret in `STRIPE_WEBHOOK_SECRET`.
+   Locally: `stripe listen --forward-to localhost:3000/api/webhooks/stripe`.
+4. Set `NEXT_PUBLIC_PAYMENTS_ENABLED=true` and `NEXT_PUBLIC_SITE_URL`.
+
+Routes: `/login`, `/pro` (pricing), `POST /api/checkout`, `POST /api/portal`, `POST /api/webhooks/stripe`.
+
+Tests: `npm test`.
 
 ---
 
