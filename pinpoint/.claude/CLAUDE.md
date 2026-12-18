@@ -34,9 +34,9 @@ giving a student one thing to focus on so they don't freeze during rolling.
 
 ## Naming Conventions
 - Components: PascalCase (FocusCard, CheckInForm)
-- Functions: camelCase (getUserFocus, submitCheckIn)
-- Database tables: snake_case (user_profiles, check_ins, focus_history)
-- Files: kebab-case (focus-card.jsx, check-in-form.jsx)
+- Functions: camelCase (getFocusForUser, addCheckIn)
+- Database tables: snake_case (profiles, check_ins, focus_history)
+- Files: components use PascalCase (FocusCard.jsx); src/lib uses kebab-case (focus-library.js)
 
 ---
 
@@ -76,15 +76,13 @@ Two inputs drive the focus recommendation:
 - Backend/Auth: Supabase
 - Payments: Stripe
 - Hosting: Vercel
-- Language: Python (data/recommendation logic), JavaScript (frontend)
+- Language: JavaScript. The app runs `src/lib/focus.js`; `src/lib/focus.py` mirrors it for offline analysis
 
 ---
 
-## Database Tables (planned)
-- `users` — id, email, belt_level, months_training, created_at
-- `check_ins` — id, user_id, tapped, position_lost, attempted_focus, feeling, created_at
-- `focus_history` — id, user_id, focus_text, focus_area, delivered_at
-- `focus_library` — id, belt_level, position, focus_text, difficulty
+## Database
+The schema is `supabase/schema.sql`: `profiles`, `check_ins` and `focus_history`.
+The focus library is not a table; it lives in `src/lib/focus-library.js`.
 
 ---
 
