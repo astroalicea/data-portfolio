@@ -294,7 +294,7 @@ export function lockInFocus(dayKey) {
 }
 
 // ─────────────────────────────────────────────────────────────
-// Journal: optional note + photo after the 4-tap check-in.
+// Journal: optional note + photo, after a check-in or any time.
 // ─────────────────────────────────────────────────────────────
 
 export function getJournal() {

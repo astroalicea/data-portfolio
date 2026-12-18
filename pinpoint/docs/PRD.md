@@ -46,7 +46,7 @@ A pre-roll focus delivery system with a post-roll feedback loop.
 ## Core Features — V1
 
 ### 1. Onboarding
-- Belt level selection (White / Blue / Purple)
+- Belt level selection (White / Blue / Purple / Brown / Black)
 - Months training (0-6 / 6-12 / 1-2 years / 2+ years)
 - Training frequency (1-2x / 3-4x / 5x+ per week)
 - Primary goal (Survive rolling / Submit people / Compete)

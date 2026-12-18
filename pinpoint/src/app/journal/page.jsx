@@ -2,9 +2,10 @@
 
 import Link from 'next/link';
 import { useEffect, useState } from 'react';
+import JournalStep from '@/components/JournalStep';
 import { AREA_LABELS } from '@/lib/focus-library';
 import { getPhotoUrl } from '@/lib/photos';
-import { STORAGE_KEYS } from '@/lib/storage';
+import { STORAGE_KEYS, addJournalEntry } from '@/lib/storage';
 import { useStoredJSON } from '@/lib/use-stored';
 
 const EMPTY_LIST = [];
@@ -16,7 +17,14 @@ export default function JournalPage() {
   const checkIns = useStoredJSON(STORAGE_KEYS.checkIns, EMPTY_LIST);
   const history = useStoredJSON(STORAGE_KEYS.focusHistory, EMPTY_LIST);
 
+  const [writing, setWriting] = useState(false);
+
   const checkInById = new Map(checkIns.map((c) => [c.id, c]));
+
+  function handleDone(entry) {
+    if (entry) addJournalEntry(entry);
+    setWriting(false);
+  }
 
   return (
     <main className="flex flex-1 flex-col gap-6">
@@ -32,22 +40,39 @@ export default function JournalPage() {
         </Link>
       </header>
 
-      {journal.length === 0 && (
-        <p className="text-sm text-zinc-500 dark:text-zinc-400">
-          Nothing yet. After your next check-in, add a note or a photo.
-        </p>
-      )}
+      {writing ? (
+        <JournalStep onDone={handleDone} skipLabel="Cancel" />
+      ) : (
+        <>
+          <button
+            type="button"
+            onClick={() => setWriting(true)}
+            className="w-full rounded-xl bg-zinc-900 px-5 py-4 text-base font-semibold text-white transition active:scale-[0.98] hover:bg-zinc-800 dark:bg-zinc-50 dark:text-zinc-900 dark:hover:bg-zinc-200"
+          >
+            + New entry
+          </button>
 
-      <ul className="flex flex-col gap-4">
-        {journal.map((entry) => (
-          <JournalItem
-            key={entry.id}
-            entry={entry}
-            checkIn={checkInById.get(entry.check_in_id)}
-            focus={history.find((h) => sameLocalDay(h.delivered_at, entry.created_at))}
-          />
-        ))}
-      </ul>
+          {journal.length === 0 && (
+            <p className="text-sm text-zinc-500 dark:text-zinc-400">
+              Nothing yet. Add a note or a photo whenever you like.
+            </p>
+          )}
+
+          <ul className="flex flex-col gap-4">
+            {journal.map((entry) => (
+              <JournalItem
+                key={entry.id}
+                entry={entry}
+                checkIn={checkInById.get(entry.check_in_id)}
+                focus={
+                  entry.check_in_id &&
+                  history.find((h) => sameLocalDay(h.delivered_at, entry.created_at))
+                }
+              />
+            ))}
+          </ul>
+        </>
+      )}
     </main>
   );
 }
