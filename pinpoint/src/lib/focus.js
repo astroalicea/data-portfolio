@@ -134,34 +134,80 @@ function getTargetedFocus(profile, area, difficulty, seed) {
   return getColdStartFocus(profile, seed);
 }
 
+const POSITION_LABELS = {
+  guard: 'guard',
+  side_control: 'side control',
+  back: 'the back',
+  mount: 'mount',
+  standing: 'standing',
+};
+
+function countLostAt(recentCheckIns, position) {
+  return recentCheckIns.filter((c) => c.got_tapped && c.position_lost === position).length;
+}
+
+function topLostPosition(recentCheckIns) {
+  const counts = {};
+  recentCheckIns.forEach((c) => {
+    if (c.got_tapped && c.position_lost) counts[c.position_lost] = (counts[c.position_lost] || 0) + 1;
+  });
+  const top = Object.entries(counts).sort((a, b) => b[1] - a[1])[0];
+  return top ? top[0] : null;
+}
+
+function withReason(focus, reason) {
+  if (!focus) return null;
+  return { ...focus, reason };
+}
+
 /**
  * Pick the next focus for a user.
  * profile: { belt_level, months_training, ... }
  * recentCheckIns: most recent first; we look at the last 10.
  * seed: numeric, so the same day returns the same focus.
+ * Returns the focus entry plus `reason`: one plain sentence explaining the pick.
  */
 export function getFocusForUser(profile, recentCheckIns = [], seed = Date.now()) {
   const window = recentCheckIns.slice(0, 10);
+  const belt = profile.belt_level;
 
   if (!window.length) {
-    return getColdStartFocus(profile, seed);
+    const focus = getColdStartFocus(profile, seed);
+    const reason =
+      profile.months_training < 6
+        ? `New to the mats, so we start with the basics most ${belt} belts need first. Check in after class and this gets personal fast.`
+        : `A foundation for ${belt} belts. After your first check-in, picks are based on your own rolls.`;
+    return withReason(focus, reason);
   }
 
   const problemArea = identifyProblemArea(window);
   const attemptRate = calculateAttemptRate(window);
   const feeling = dominantFeeling(window);
+  const lostPos = topLostPosition(window);
+  const n = window.length;
 
   if (attemptRate < 0.5) {
-    return getSimplerFocus(
-      profile,
-      problemArea || COLD_START_AREAS[profile.belt_level]?.early[0],
-      seed,
+    const attempted = Math.round(attemptRate * n);
+    const focus = getSimplerFocus(profile, problemArea || COLD_START_AREAS[belt]?.early[0], seed);
+    return withReason(
+      focus,
+      `You tried your focus in ${attempted} of your last ${n} classes, so tonight's is simpler. One small win beats a big plan you forget.`,
     );
   }
 
   const difficultyBias = FEELING_TO_DIFFICULTY_BIAS[feeling];
-  const area = problemArea || pickOne(COLD_START_AREAS[profile.belt_level]?.early || [], seed);
-  return getTargetedFocus(profile, area, difficultyBias, seed);
+  const area = problemArea || pickOne(COLD_START_AREAS[belt]?.early || [], seed);
+  const focus = getTargetedFocus(profile, area, difficultyBias, seed);
+
+  let reason;
+  if (lostPos) {
+    const times = countLostAt(window, lostPos);
+    reason = `You got tapped from ${POSITION_LABELS[lostPos] || lostPos} in ${times} of your last ${n} check-ins. Fix the leak first.`;
+  } else {
+    reason = `No repeat trouble spot lately. Building a core ${belt} belt area.`;
+  }
+  if (feeling === 'lost') reason += ' Kept basic because you have been feeling lost.';
+  return withReason(focus, reason);
 }
 
 export const _internal = {

@@ -10,17 +10,21 @@ import SharpenFocusCard from '@/components/SharpenFocusCard';
 import StreakDisplay from '@/components/StreakDisplay';
 import WeeklyInsight from '@/components/WeeklyInsight';
 import { getFocusForUser } from '@/lib/focus';
-import { STORAGE_KEYS, recordFocusDelivered } from '@/lib/storage';
+import { STORAGE_KEYS, lockInFocus, recordFocusDelivered } from '@/lib/storage';
 import { todayKey } from '@/lib/date';
-import { useStoredJSON } from '@/lib/use-stored';
+import { useIsClient, useStoredJSON } from '@/lib/use-stored';
 
 const EMPTY_LIST = [];
 
 export default function HomePage() {
   const router = useRouter();
+  const isClient = useIsClient();
   const profile = useStoredJSON(STORAGE_KEYS.profile, null);
   const checkIns = useStoredJSON(STORAGE_KEYS.checkIns, EMPTY_LIST);
   const history = useStoredJSON(STORAGE_KEYS.focusHistory, EMPTY_LIST);
+  const lock = useStoredJSON(STORAGE_KEYS.lockIn, null);
+  const journal = useStoredJSON(STORAGE_KEYS.journal, EMPTY_LIST);
+  const locked = lock?.day === todayKey();
 
   const focus = useMemo(() => {
     if (!profile) return null;
@@ -31,6 +35,8 @@ export default function HomePage() {
         focus_text: todays.focus_text,
         area: todays.focus_area,
         belt_level: todays.belt_level,
+        skill_id: todays.skill_id,
+        reason: todays.reason,
       };
     }
     const seed = hashKey(today + profile.belt_level);
@@ -38,10 +44,10 @@ export default function HomePage() {
   }, [profile, checkIns, history]);
 
   useEffect(() => {
-    if (profile === null) {
+    if (isClient && profile === null) {
       router.replace('/onboarding');
     }
-  }, [profile, router]);
+  }, [isClient, profile, router]);
 
   useEffect(() => {
     if (!profile || !focus) return;
@@ -53,6 +59,11 @@ export default function HomePage() {
   }, [profile, focus, history]);
 
   if (!profile) return <Skeleton />;
+
+  function handleLockIn() {
+    lockInFocus(todayKey());
+    if (typeof navigator !== 'undefined' && navigator.vibrate) navigator.vibrate([30, 60, 30]);
+  }
 
   return (
     <main className="flex flex-1 flex-col gap-6">
@@ -75,7 +86,7 @@ export default function HomePage() {
         </div>
       </header>
 
-      <FocusCard focus={focus} />
+      <FocusCard focus={focus} locked={locked} onLockIn={handleLockIn} />
 
       {shouldShowSharpenCard(profile, checkIns) && <SharpenFocusCard />}
 
@@ -92,6 +103,14 @@ export default function HomePage() {
         >
           I just finished training
         </Link>
+        {journal.length > 0 && (
+          <Link
+            href="/journal"
+            className="block w-full rounded-xl border border-zinc-200 px-5 py-3 text-center text-sm font-medium text-zinc-700 transition active:scale-[0.98] hover:border-zinc-900 dark:border-zinc-800 dark:text-zinc-300 dark:hover:border-zinc-50"
+          >
+            Training journal ({journal.length})
+          </Link>
+        )}
         <p className="text-center text-xs text-zinc-500 dark:text-zinc-400">
           Phone away. Train. Come back when you&apos;re done.
         </p>

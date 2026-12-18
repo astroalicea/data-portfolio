@@ -4,7 +4,7 @@ import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useEffect, useState } from 'react';
 import { STORAGE_KEYS, resetAll, updateProfile } from '@/lib/storage';
-import { useStoredJSON } from '@/lib/use-stored';
+import { useIsClient, useStoredJSON } from '@/lib/use-stored';
 
 const CORE_FIELDS = [
   {
@@ -79,15 +79,16 @@ const EXTENDED_FIELDS = [
 
 export default function SettingsPage() {
   const router = useRouter();
+  const isClient = useIsClient();
   const stored = useStoredJSON(STORAGE_KEYS.profile, null);
   const [override, setOverride] = useState(null);
   const profile = override ?? stored;
 
   useEffect(() => {
-    if (stored === null && override === null) {
+    if (isClient && stored === null && override === null) {
       router.replace('/onboarding');
     }
-  }, [stored, override, router]);
+  }, [isClient, stored, override, router]);
 
   if (!profile) return <Skeleton />;
 
