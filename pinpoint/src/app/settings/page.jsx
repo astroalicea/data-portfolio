@@ -14,6 +14,8 @@ const CORE_FIELDS = [
       { value: 'white', label: 'White' },
       { value: 'blue', label: 'Blue' },
       { value: 'purple', label: 'Purple' },
+      { value: 'brown', label: 'Brown' },
+      { value: 'black', label: 'Black' },
     ],
   },
   {
@@ -23,7 +25,10 @@ const CORE_FIELDS = [
       { value: 3, label: '0–6 months' },
       { value: 9, label: '6–12 months' },
       { value: 18, label: '1–2 years' },
-      { value: 36, label: '2+ years' },
+      { value: 36, label: '2–4 years' },
+      { value: 66, label: '4–7 years' },
+      { value: 102, label: '7–10 years' },
+      { value: 120, label: '10+ years' },
     ],
   },
   {

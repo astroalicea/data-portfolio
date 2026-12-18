@@ -3,9 +3,9 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { compressImage, savePhoto } from '@/lib/photos';
 
-// Optional step after the 4 taps. Skipping is one tap and never nags —
-// the check-in is already saved before this screen appears.
-export default function JournalStep({ onDone }) {
+// Optional step after the 4 taps, also used to write an entry from /journal.
+// Skipping is one tap and never nags — any check-in is already saved.
+export default function JournalStep({ onDone, skipLabel = 'Skip' }) {
   const [note, setNote] = useState('');
   const [photo, setPhoto] = useState(null);
   const [saving, setSaving] = useState(false);
@@ -97,7 +97,7 @@ export default function JournalStep({ onDone }) {
           disabled={saving}
           className="w-full rounded-xl bg-zinc-900 px-5 py-4 text-base font-semibold text-white transition active:scale-[0.98] hover:bg-zinc-800 disabled:opacity-50 dark:bg-zinc-50 dark:text-zinc-900 dark:hover:bg-zinc-200"
         >
-          {saving ? 'Saving…' : note.trim() || photo ? 'Save' : 'Skip'}
+          {saving ? 'Saving…' : note.trim() || photo ? 'Save' : skipLabel}
         </button>
       </div>
     </div>

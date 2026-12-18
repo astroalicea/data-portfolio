@@ -34,6 +34,9 @@ COLD_START_AREAS = {
     },
 }
 
+# Brown and black draw from the purple focuses until they have their own.
+LIBRARY_BELT = {"brown": "purple", "black": "purple"}
+
 FEELING_TO_DIFFICULTY_BIAS = {
     "lost": "beginner",
     "some_moments": "intermediate",
@@ -102,7 +105,10 @@ def get_cold_start_focus(belt_level, months_training, focus_library, seed=0):
 
 def get_simpler_focus(belt_level, area, focus_library, seed=0):
     beginner = _filter_library(focus_library, belt_level, area, "beginner")
-    return _pick_one(beginner or _filter_library(focus_library, belt_level, area), seed)
+    matches = beginner or _filter_library(focus_library, belt_level, area)
+    if matches:
+        return _pick_one(matches, seed)
+    return get_cold_start_focus(belt_level, 12, focus_library, seed)
 
 
 def get_targeted_focus(belt_level, area, difficulty, focus_library, seed=0):
@@ -123,19 +129,20 @@ def get_focus_for_user(user: User, recent_checkins: list[CheckIn], focus_library
     keeps forgetting to attempt the focus.
     """
     window = recent_checkins[:10]
+    belt = LIBRARY_BELT.get(user.belt_level, user.belt_level)
     if not window:
-        return get_cold_start_focus(user.belt_level, user.months_training, focus_library, seed)
+        return get_cold_start_focus(belt, user.months_training, focus_library, seed)
 
     problem_area = identify_problem_area(window)
     attempt_rate = calculate_attempt_rate(window)
     feeling = dominant_feeling(window)
 
     if attempt_rate < 0.5:
-        area = problem_area or COLD_START_AREAS.get(user.belt_level, {}).get("early", [None])[0]
-        return get_simpler_focus(user.belt_level, area, focus_library, seed)
+        area = problem_area or COLD_START_AREAS.get(belt, {}).get("early", [None])[0]
+        return get_simpler_focus(belt, area, focus_library, seed)
 
     difficulty_bias = FEELING_TO_DIFFICULTY_BIAS.get(feeling)
     area = problem_area or _pick_one(
-        COLD_START_AREAS.get(user.belt_level, {}).get("early", []), seed
+        COLD_START_AREAS.get(belt, {}).get("early", []), seed
     )
-    return get_targeted_focus(user.belt_level, area, difficulty_bias, focus_library, seed)
+    return get_targeted_focus(belt, area, difficulty_bias, focus_library, seed)

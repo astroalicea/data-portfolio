@@ -1,4 +1,4 @@
-import { focusLibrary, POSITION_TO_AREA } from './focus-library';
+import { focusLibrary, POSITION_TO_AREA } from './focus-library.js';
 
 const COLD_START_AREAS = {
   white: {
@@ -14,6 +14,9 @@ const COLD_START_AREAS = {
     later: ['weak_side'],
   },
 };
+
+// shortcut: brown and black draw from the purple focuses, drop each once it has its own.
+const LIBRARY_BELT = { brown: 'purple', black: 'purple' };
 
 const FEELING_TO_DIFFICULTY_BIAS = {
   lost: 'beginner',
@@ -122,7 +125,9 @@ function getSimplerFocus(profile, area, seed) {
   const beltLevel = profile.belt_level;
   const candidates = filterByLevelAndArea(beltLevel, area, 'beginner');
   if (candidates.length) return pickForProfile(candidates, profile, seed);
-  return pickForProfile(filterByLevelAndArea(beltLevel, area), profile, seed);
+  const anyDifficulty = filterByLevelAndArea(beltLevel, area);
+  if (anyDifficulty.length) return pickForProfile(anyDifficulty, profile, seed);
+  return getColdStartFocus(profile, seed);
 }
 
 function getTargetedFocus(profile, area, difficulty, seed) {
@@ -167,9 +172,11 @@ function withReason(focus, reason) {
  * seed: numeric, so the same day returns the same focus.
  * Returns the focus entry plus `reason`: one plain sentence explaining the pick.
  */
-export function getFocusForUser(profile, recentCheckIns = [], seed = Date.now()) {
+export function getFocusForUser(userProfile, recentCheckIns = [], seed = Date.now()) {
   const window = recentCheckIns.slice(0, 10);
-  const belt = profile.belt_level;
+  const belt = userProfile.belt_level;
+  const libraryBelt = LIBRARY_BELT[belt] || belt;
+  const profile = { ...userProfile, belt_level: libraryBelt };
 
   if (!window.length) {
     const focus = getColdStartFocus(profile, seed);
@@ -188,7 +195,7 @@ export function getFocusForUser(profile, recentCheckIns = [], seed = Date.now())
 
   if (attemptRate < 0.5) {
     const attempted = Math.round(attemptRate * n);
-    const focus = getSimplerFocus(profile, problemArea || COLD_START_AREAS[belt]?.early[0], seed);
+    const focus = getSimplerFocus(profile, problemArea || COLD_START_AREAS[libraryBelt]?.early[0], seed);
     return withReason(
       focus,
       `You tried your focus in ${attempted} of your last ${n} classes, so tonight's is simpler. One small win beats a big plan you forget.`,
@@ -196,11 +203,13 @@ export function getFocusForUser(profile, recentCheckIns = [], seed = Date.now())
   }
 
   const difficultyBias = FEELING_TO_DIFFICULTY_BIAS[feeling];
-  const area = problemArea || pickOne(COLD_START_AREAS[belt]?.early || [], seed);
+  const area = problemArea || pickOne(COLD_START_AREAS[libraryBelt]?.early || [], seed);
   const focus = getTargetedFocus(profile, area, difficultyBias, seed);
 
   let reason;
-  if (lostPos) {
+  if (lostPos && focus?.area !== problemArea) {
+    reason = `You keep getting tapped from ${POSITION_LABELS[lostPos] || lostPos}, but there's no ${belt} belt focus for that yet. Tonight builds a core area instead.`;
+  } else if (lostPos) {
     const times = countLostAt(window, lostPos);
     reason = `You got tapped from ${POSITION_LABELS[lostPos] || lostPos} in ${times} of your last ${n} check-ins. Fix the leak first.`;
   } else {

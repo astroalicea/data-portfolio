@@ -1,4 +1,4 @@
-export const BELT_LEVELS = ['white', 'blue', 'purple'];
+export const BELT_LEVELS = ['white', 'blue', 'purple', 'brown', 'black'];
 
 export const POSITIONS = ['guard', 'side_control', 'back', 'mount', 'standing'];
 

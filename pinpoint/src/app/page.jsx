@@ -103,14 +103,12 @@ export default function HomePage() {
         >
           I just finished training
         </Link>
-        {journal.length > 0 && (
-          <Link
-            href="/journal"
-            className="block w-full rounded-xl border border-zinc-200 px-5 py-3 text-center text-sm font-medium text-zinc-700 transition active:scale-[0.98] hover:border-zinc-900 dark:border-zinc-800 dark:text-zinc-300 dark:hover:border-zinc-50"
-          >
-            Training journal ({journal.length})
-          </Link>
-        )}
+        <Link
+          href="/journal"
+          className="block w-full rounded-xl border border-zinc-200 px-5 py-3 text-center text-sm font-medium text-zinc-700 transition active:scale-[0.98] hover:border-zinc-900 dark:border-zinc-800 dark:text-zinc-300 dark:hover:border-zinc-50"
+        >
+          Training journal{journal.length > 0 && ` (${journal.length})`}
+        </Link>
         <p className="text-center text-xs text-zinc-500 dark:text-zinc-400">
           Phone away. Train. Come back when you&apos;re done.
         </p>
